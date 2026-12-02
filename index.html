@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consulta ViaCEP – REST (GET) com JSON e XML</title>
+<style>
+/*
+VOICE: didático, limpo, de laboratório de aula
+IDEA: um "cliente REST" — formulário à esquerda, requisição e resposta à direita
+PICTURE: o próprio formulário + painel da resposta bruta (JSON/XML)
+COLOUR: branco, tinta azul-petróleo, destaque amarelo-correio
+TYPE: Inter + monospace para URL e resposta
+*/
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#f6f8fa,#0f1720);
+  --card:light-dark(#ffffff,#16212c);
+  --ink:light-dark(#0b2530,#e6eef3);
+  --muted:light-dark(#5a6b75,#97a8b3);
+  --line:light-dark(#dfe5ea,#2a3a48);
+  --acc:#ffcc00;
+  --acc-ink:#0b2530;
+  --blue:light-dark(#005b96,#5fb3ff);
+  --err:light-dark(#b3261e,#ff8a80);
+  --code:light-dark(#0f1c24,#0a1117);
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--acc);color:var(--acc-ink);padding:24px max(5vw,16px)}
+header h1{margin:0;font-size:clamp(24px,4vw,36px);line-height:1.1}
+header p{margin:6px 0 0;max-width:70ch}
+main{max-width:1200px;margin:0 auto;padding:24px max(5vw,16px);display:grid;gap:24px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.card h2{margin:0 0 4px;font-size:20px}
+.card .sub{margin:0 0 16px;color:var(--muted);font-size:14px}
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tabs button{flex:1;min-height:44px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;font:600 15px Inter,system-ui,sans-serif;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+input,select{width:100%;min-height:44px;padding:8px 12px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px}
+.fmt{display:flex;gap:16px;margin-top:14px;flex-wrap:wrap}
+.fmt label{display:flex;align-items:center;gap:6px;margin:0;font-weight:500}
+.fmt input{width:auto;min-height:auto}
+.go{margin-top:18px;width:100%;min-height:48px;border:0;border-radius:8px;background:var(--acc);color:var(--acc-ink);font:700 16px Inter,system-ui,sans-serif;cursor:pointer}
+.go:disabled{opacity:.6;cursor:wait}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+.req{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--code);color:#cde3f0;padding:10px 12px;border-radius:8px;overflow-x:auto;white-space:nowrap}
+.req b{color:#7ee787}
+.meta{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:8px 0 14px}
+.meta span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+pre{margin:0;background:var(--code);color:#e6edf3;padding:14px;border-radius:8px;overflow:auto;max-height:340px;font:13px/1.5 ui-monospace,Consolas,monospace}
+h3{font-size:15px;margin:18px 0 8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}
+.cep{font-family:ui-monospace,Consolas,monospace;white-space:nowrap;font-weight:700;color:var(--blue)}
+.msg{padding:12px;border-radius:8px;border:1px solid var(--line)}
+.msg.err{color:var(--err);border-color:var(--err)}
+.empty{color:var(--muted);text-align:center;padding:30px 10px}
+.copy{float:right;min-height:32px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;padding:2px 10px;cursor:pointer;font-size:13px}
+.scroll{overflow-x:auto}
+footer{max-width:1200px;margin:0 auto;padding:0 max(5vw,16px) 32px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Consulta de CEP – ViaCEP</h1>
+  <p>Exercício de REST: o formulário monta uma requisição <strong>HTTP GET</strong> para o webservice <strong>viacep.com.br</strong> e mostra a resposta em <strong>JSON</strong> ou <strong>XML</strong>.</p>
+</header>
+
+<main>
+  <!-- ===== FORMULÁRIO ===== -->
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button id="tab-cep" role="tab" aria-selected="true">CEP → Endereço</button>
+      <button id="tab-end" role="tab" aria-selected="false">Endereço → CEP</button>
+    </div>
+
+    <!-- Serviço 1 -->
+    <form id="form-cep">
+      <h2>Buscar endereço pelo CEP</h2>
+      <p class="sub">Digite o CEP e receba rua, bairro, cidade e estado.</p>
+      <label for="cep">CEP</label>
+      <input id="cep" inputmode="numeric" maxlength="9" placeholder="01310-100" autocomplete="postal-code" required>
+      <p class="hint">8 dígitos, com ou sem hífen.</p>
+      <div class="fmt">
+        <label><input type="radio" name="fmt1" value="json" checked> JSON</label>
+        <label><input type="radio" name="fmt1" value="xml"> XML</label>
+      </div>
+      <button class="go" type="submit">Consultar CEP</button>
+    </form>
+
+    <!-- Serviço 2 -->
+    <form id="form-end" hidden>
+      <h2>Buscar CEP pelo endereço</h2>
+      <p class="sub">Informe estado, cidade e rua. Cidade e rua precisam ter pelo menos 3 letras.</p>
+      <div class="row">
+        <div>
+          <label for="uf">Estado</label>
+          <select id="uf" required></select>
+        </div>
+        <div>
+          <label for="cidade">Cidade</label>
+          <input id="cidade" placeholder="São Paulo" minlength="3" required>
+        </div>
+      </div>
+      <label for="rua">Rua (logradouro)</label>
+      <input id="rua" placeholder="Paulista" minlength="3" required>
+      <p class="hint">Pode digitar só parte do nome, ex.: “Paulista”. A API devolve até 50 resultados.</p>
+      <div class="fmt">
+        <label><input type="radio" name="fmt2" value="json" checked> JSON</label>
+        <label><input type="radio" name="fmt2" value="xml"> XML</label>
+      </div>
+      <button class="go" type="submit">Buscar CEP</button>
+    </form>
+  </section>
+
+  <!-- ===== RESPOSTA ===== -->
+  <section class="card" aria-live="polite">
+    <h2>Requisição e resposta</h2>
+    <p class="sub">Veja a URL chamada, o conteúdo bruto devolvido e os dados interpretados.</p>
+    <div id="out"><div class="empty">Faça uma consulta para ver o resultado aqui.</div></div>
+  </section>
+</main>
+
+<footer>
+  Endpoints usados (GET):
+  <code>https://viacep.com.br/ws/{CEP}/{json|xml}/</code> e
+  <code>https://viacep.com.br/ws/{UF}/{Cidade}/{Logradouro}/{json|xml}/</code>
+</footer>
+
+<script>
+{
+const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const out = $("out");
+
+$("uf").innerHTML = UFS.map(u => `<option ${u==="SP"?"selected":""}>${u}</option>`).join("");
+
+/* --- abas --- */
+function showTab(which){
+  const isCep = which === "cep";
+  $("tab-cep").setAttribute("aria-selected", isCep);
+  $("tab-end").setAttribute("aria-selected", !isCep);
+  $("form-cep").hidden = !isCep;
+  $("form-end").hidden = isCep;
+}
+$("tab-cep").addEventListener("click", () => showTab("cep"));
+$("tab-end").addEventListener("click", () => showTab("end"));
+
+/* --- máscara do CEP --- */
+$("cep").addEventListener("input", e => {
+  let v = e.target.value.replace(/\D/g, "").slice(0, 8);
+  if (v.length > 5) v = v.slice(0,5) + "-" + v.slice(5);
+  e.target.value = v;
+});
+
+/* --- requisição GET genérica --- */
+async function requisitarGET(url, formato){
+  const t0 = performance.now();
+  const resp = await fetch(url, { method: "GET" });
+  const texto = await resp.text();
+  return {
+    status: resp.status,
+    tipo: resp.headers.get("content-type") || "-",
+    ms: Math.round(performance.now() - t0),
+    texto
+  };
+}
+
+/* --- converte a resposta (JSON ou XML) em lista de objetos --- */
+const CAMPOS = ["cep","logradouro","complemento","bairro","localidade","uf","estado","regiao","ibge","ddd"];
+
+function interpretar(texto, formato){
+  if (formato === "json"){
+    const dados = JSON.parse(texto);
+    if (!Array.isArray(dados) && dados.erro) return { erro: true, lista: [] };
+    return { erro: false, lista: Array.isArray(dados) ? dados : [dados] };
+  }
+  // XML -> usa DOMParser
+  const doc = new DOMParser().parseFromString(texto, "application/xml");
+  if (doc.querySelector("parsererror")) throw new Error("XML inválido");
+  if (doc.querySelector("xmlcep > erro")) return { erro: true, lista: [] };
+  const nos = doc.querySelectorAll("endereco");           // busca por endereço: vários <endereco>
+  const blocos = nos.length ? [...nos] : [doc.documentElement]; // busca por CEP: <xmlcep> direto
+  const lista = blocos.map(no => {
+    const obj = {};
+    CAMPOS.forEach(c => { const el = no.querySelector(":scope > " + c); if (el) obj[c] = el.textContent; });
+    return obj;
+  });
+  return { erro: false, lista };
+}
+
+function formatarBruto(texto, formato){
+  if (formato === "json"){ try { return JSON.stringify(JSON.parse(texto), null, 2); } catch { return texto; } }
+  return texto.trim();
+}
+
+/* --- desenha o painel de resultado --- */
+function render({ url, r, formato, resultado, erroMsg }){
+  let html = `<div class="req"><b>GET</b> ${esc(url)}</div>`;
+  if (r){
+    html += `<div class="meta"><span>Status ${esc(r.status)}</span><span>${esc(r.tipo)}</span><span>${esc(r.ms)} ms</span></div>`;
+  }
+  if (erroMsg){
+    html += `<div class="msg err">${esc(erroMsg)}</div>`;
+  } else if (resultado.erro || !resultado.lista.length){
+    html += `<div class="msg err">Nenhum endereço encontrado para essa consulta.</div>`;
+  } else {
+    const l = resultado.lista;
+    html += `<h3>${l.length === 1 ? "Endereço encontrado" : l.length + " endereços encontrados"}</h3>`;
+    if (l.length === 1){
+      const e = l[0];
+      const linhas = [["CEP", e.cep],["Rua", e.logradouro],["Complemento", e.complemento],["Bairro", e.bairro],["Cidade", e.localidade],["Estado", (e.estado ? e.estado + " – " : "") + (e.uf||"")],["IBGE", e.ibge],["DDD", e.ddd]].filter(x => x[1]);
+      html += `<table>${linhas.map(([k,v]) => `<tr><th>${k}</th><td class="${k==="CEP"?"cep":""}">${esc(v)}</td></tr>`).join("")}</table>`;
+    } else {
+      html += `<div class="scroll"><table><thead><tr><th>CEP</th><th>Rua</th><th>Complemento</th><th>Bairro</th></tr></thead><tbody>${
+        l.map(e => `<tr><td class="cep">${esc(e.cep)}</td><td>${esc(e.logradouro)}</td><td>${esc(e.complemento)}</td><td>${esc(e.bairro)}</td></tr>`).join("")
+      }</tbody></table></div>`;
+    }
+  }
+  if (r){
+    html += `<h3>Resposta bruta (${formato.toUpperCase()}) <button class="copy" type="button" id="btn-copy">Copiar</button></h3><pre id="bruto">${esc(formatarBruto(r.texto, formato))}</pre>`;
+  }
+  out.innerHTML = html;
+  const b = $("btn-copy");
+  if (b) b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("bruto").textContent); b.textContent = "Copiado!"; }
+    catch { b.textContent = "Não foi possível copiar"; }
+    setTimeout(() => b.textContent = "Copiar", 1500);
+  });
+}
+
+async function executar(form, url, formato){
+  const btn = form.querySelector(".go");
+  btn.disabled = true; const txt = btn.textContent; btn.textContent = "Consultando…";
+  out.innerHTML = `<div class="req"><b>GET</b> ${esc(url)}</div><div class="empty">Aguardando resposta…</div>`;
+  try {
+    const r = await requisitarGET(url, formato);
+    if (r.status === 400){
+      render({ url, r, formato, erroMsg: "Requisição inválida (400). Confira o formato dos dados." });
+    } else {
+      render({ url, r, formato, resultado: interpretar(r.texto, formato) });
+    }
+  } catch (e){
+    render({ url, formato, erroMsg: "Falha na conexão com o ViaCEP: " + e.message + ". Verifique a internet." });
+  } finally {
+    btn.disabled = false; btn.textContent = txt;
+  }
+}
+
+/* --- Serviço 1: CEP -> endereço --- */
+$("form-cep").addEventListener("submit", e => {
+  e.preventDefault();
+  const cep = $("cep").value.replace(/\D/g, "");
+  const formato = document.querySelector("input[name=fmt1]:checked").value;
+  if (cep.length !== 8){
+    out.innerHTML = `<div class="msg err">O CEP precisa ter 8 dígitos.</div>`;
+    return;
+  }
+  executar(e.target, `https://viacep.com.br/ws/${cep}/${formato}/`, formato);
+});
+
+/* --- Serviço 2: endereço -> CEP --- */
+$("form-end").addEventListener("submit", e => {
+  e.preventDefault();
+  const uf = $("uf").value;
+  const cidade = $("cidade").value.trim();
+  const rua = $("rua").value.trim();
+  const formato = document.querySelector("input[name=fmt2]:checked").value;
+  if (cidade.length < 3 || rua.length < 3){
+    out.innerHTML = `<div class="msg err">Cidade e rua precisam ter pelo menos 3 caracteres.</div>`;
+    return;
+  }
+  const url = `https://viacep.com.br/ws/${uf}/${encodeURIComponent(cidade)}/${encodeURIComponent(rua)}/${formato}/`;
+  executar(e.target, url, formato);
+});
+}
+</script>
+</body>
+</html>
